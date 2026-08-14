@@ -2,16 +2,31 @@ import telebot
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 import random
 import os
+from flask import Flask
+from threading import Thread
 
 # ==========================================
-# 1. الإعدادات الأساسية (محدث ليعمل مع Render)
+# 1. إعدادات خادم الويب الوهمي (لحل مشكلة Render Ports)
 # ==========================================
-# البوت بيسحب التوكن من Environment Variables في موقع Render
+app = Flask(__name__)
+
+@app.route('/')
+def home():
+    return "البوت شغال وجاهز!"
+
+def run_web():
+    # سحب البورت من ريندر، أو استخدام 8080 كافتراضي
+    port = int(os.environ.get("PORT", 8080))
+    app.run(host='0.0.0.0', port=port)
+
+# ==========================================
+# 2. الإعدادات الأساسية للبوت
+# ==========================================
 TOKEN = os.environ.get("BOT_TOKEN") 
 bot = telebot.TeleBot(TOKEN)
 
 # ==========================================
-# 2. القواعد والبيانات (Data & State)
+# 3. القواعد والبيانات (Data & State)
 # ==========================================
 WEAPONS = [
     "سكين مطبخ", "مسدس", "حبل", "سم فئران", "وسادة", "مضرب بيسبول", "صخرة", "سلك كهربائي",
@@ -44,7 +59,7 @@ game_data = {
 }
 
 # ==========================================
-# 3. مرحلة التسجيل وتوزيع الأدوار (في الجروب)
+# 4. مرحلة التسجيل وتوزيع الأدوار (في الجروب)
 # ==========================================
 
 @bot.message_handler(commands=['new_game'])
@@ -160,7 +175,7 @@ def reset_game(message):
     bot.reply_to(message, "تم تصفير اللعبة، لفتح تسجيل جديد اكتبي /new_game 🔄")
 
 # ==========================================
-# 4. مرحلة الجريمة والتحقيق السري (في الخاص)
+# 5. مرحلة الجريمة والتحقيق السري (في الخاص)
 # ==========================================
 
 def prompt_killer_weapon(killer_id):
@@ -229,7 +244,7 @@ def handle_private_actions(call):
              bot.send_message(game_data["chat_id"], "انتهى تقرير الطبيب الشرعي.\n\nبدأ النقاش! 🗣️\nلتوجيه اتهام رسمي، سوي (Reply) على رسالة المشتبه بها واكتبي: `/اتهام`")
 
 # ==========================================
-# 5. مرحلة النقاش وتوجيه الاتهام بالأزرار (في الجروب)
+# 6. مرحلة النقاش وتوجيه الاتهام بالأزرار (في الجروب)
 # ==========================================
 
 @bot.message_handler(func=lambda message: message.text and message.text.startswith('/اتهام'))
@@ -333,6 +348,12 @@ def process_accusation_buttons(call):
                 game_data["is_playing"] = False
 
 # ==========================================
-# 6. تشغيل البوت
+# 7. تشغيل البوت مع الويب
 # ==========================================
-bot.polling(none_stop=True)
+if __name__ == "__main__":
+    # تشغيل خادم الويب في الخلفية
+    t = Thread(target=run_web)
+    t.start()
+    
+    # تشغيل البوت
+    bot.polling(none_stop=True)
