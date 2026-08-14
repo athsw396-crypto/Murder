@@ -63,16 +63,14 @@ game_data = {
 }
 
 # ==========================================
-# 4. مرحلة التسجيل وأوامر الإيقاف المعدلة
+# 4. مرحلة التسجيل وأوامر الإيقاف
 # ==========================================
 @bot.message_handler(commands=['new_game'])
 def start_registration(message):
-    # تصفير أي حالة سابقة تلقائياً قبل فتح تسجيل جديد
     game_data["is_playing"] = False
     game_data["players"].clear()
     game_data["current_round"] = 0
     game_data["pending_vote"].clear()
-
     game_data["chat_id"] = message.chat.id
 
     markup = InlineKeyboardMarkup(row_width=2)
@@ -86,7 +84,6 @@ def start_registration(message):
 
 @bot.message_handler(commands=['stop_game', 'stop'])
 def stop_game_command(message):
-    # إيقاف شامل لأي حالة (سواء تسجيل أو لعبة قائمة)
     game_data["is_playing"] = False
     game_data["players"].clear()
     game_data["current_round"] = 0
@@ -99,7 +96,7 @@ def stop_game_command(message):
     except:
         pass
 
-    bot.reply_to(message, "🛑 **تم إلغاء وإيقاف اللعبة أو التسجيل بنجاح!**\nتم تنظيف الذاكرة بالكامل، ويمكنكم فتح لعبة جديدة الآن بـ /new_game ✨")
+    bot.send_message(message.chat.id, "🛑 **تم إلغاء وإيقاف اللعبة أو التسجيل بنجاح!**\nتم تنظيف الذاكرة بالكامل، ويمكنكم فتح لعبة جديدة الآن بـ /new_game ✨")
 
 @bot.callback_query_handler(func=lambda call: call.data in ["join", "leave"])
 def handle_registration(call):
@@ -126,7 +123,7 @@ def handle_registration(call):
             return
 
     players_list = "\n".join([f"- {p['name']}" for p in game_data["players"].values()])
-    text = f"💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nاللاعبون المسجلون ({len(game_data['players'])}):\n{players_list}\n\nلبدء اللعبة (عند الوصول لـ 5 لاعبين فأكثر) اكتبي /start_game\nولإلغاء اللعبة اكتبي /stop_game"
+    text = f"💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nاللاعبون المسجلين ({len(game_data['players'])}):\n{players_list}\n\nلبدء اللعبة (عند الوصول لـ 5 لاعبين فأكثر) اكتبي /start_game\nولإلغاء اللعبة اكتبي /stop_game"
     
     markup = InlineKeyboardMarkup(row_width=2)
     markup.add(InlineKeyboardButton("دخول للعبة 🟢", callback_data="join"),
@@ -140,7 +137,7 @@ def handle_registration(call):
 def start_game(message):
     num_players = len(game_data["players"])
     if num_players < 5:
-        bot.reply_to(message, f"عذراً، العدد الحالي ({num_players})، ويجب أن يكون 5 لاعبين على الأقل لبدء اللعبة!")
+        bot.send_message(message.chat.id, f"عذراً، العدد الحالي ({num_players})، ويجب أن يكون 5 لاعبين على الأقل لبدء اللعبة!")
         return
 
     game_data["is_playing"] = True
@@ -232,7 +229,7 @@ def handle_killer_choices(call):
         game_data["crime_details"]["evidence"] = evidence
         bot.edit_message_text(f"تم تسجيل جريمتك بنجاح ✅\nالسلاح: {game_data['crime_details']['weapon']}\nالدليل: {evidence}", chat_id=uid, message_id=call.message.message_id)
         
-        bot.send_message(game_data["chat_id"], "🕵️‍♂️ **بدأت التحقيقات الرسمية!**\nالطبيب الشرعي (البوت) يبدأ الآن الجولة الأولى من التلميحات...")
+        bot.send_message(message_chat_id := game_data["chat_id"], "🕵️‍♂️ **بدأت التحقيقات الرسمية!**\nالطبيب الشرعي (البوت) يبدأ الآن الجولة الأولى من التلميحات...")
         start_round(1)
 
 # ==========================================
