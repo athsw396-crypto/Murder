@@ -58,17 +58,17 @@ game_data = {
     "witness_id": None,
     "crime_details": {"weapon": None, "evidence": None},
     "current_round": 0,     # من 1 إلى 6
-    "accusers": [],         # قائمة من خسروا فرصة الاتهام
-    "pending_vote": {}      # لتخزين حالة التصويت الجماعي
+    "accusers": [],         
+    "pending_vote": {}      
 }
 
 # ==========================================
-# 4. مرحلة التسجيل (يبدأ من 5 لاعبين بدون البوت)
+# 4. مرحلة التسجيل وأوامر الإيقاف
 # ==========================================
 @bot.message_handler(commands=['new_game'])
 def start_registration(message):
     if game_data["is_playing"]:
-        bot.reply_to(message, "اللعبة قائمة بالفعل! اكتبي /reset لإنهاء اللعبة الحالية.")
+        bot.reply_to(message, "اللعبة قائمة بالفعل! إذا تبغون تلغونها وتوقفونها اكتبي /stop_game")
         return
 
     game_data["chat_id"] = message.chat.id
@@ -81,10 +81,29 @@ def start_registration(message):
     markup.add(InlineKeyboardButton("دخول للعبة 🟢", callback_data="join"),
                InlineKeyboardButton("خروج 🔴", callback_data="leave"))
 
-    msg = bot.send_message(message.chat.id, "💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nالحد الأدنى للبدء: 5 لاعبين.\n\nاللاعبون المسجلين (0):\n", reply_markup=markup)
+    msg = bot.send_message(message.chat.id, "💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nالحد الأدنى للبدء: 5 لاعبين.\n(يمكنكم إيقاف اللعبة وإلغاؤها بأي وقت بـ /stop_game)\n\nاللاعبون المسجلين (0):\n", reply_markup=markup)
     game_data["reg_msg_id"] = msg.message_id
     try: bot.pin_chat_message(message.chat.id, msg.message_id)
     except: pass
+
+@bot.message_handler(commands=['stop_game', 'stop'])
+def stop_game_command(message):
+    if not game_data["is_playing"] and not game_data["players"]:
+        bot.reply_to(message, "ما فيه لعبة شغالة أساساً عشان نقفلها!")
+        return
+
+    game_data["is_playing"] = False
+    game_data["players"].clear()
+    game_data["current_round"] = 0
+    game_data["pending_vote"].clear()
+    
+    try:
+        if game_data["chat_id"] and game_data["reg_msg_id"]:
+            bot.unpin_chat_message(game_data["chat_id"], game_data["reg_msg_id"])
+    except:
+        pass
+
+    bot.reply_to(message, "🛑 **تم إلغاء وإيقاف اللعبة بنجاح!**\nأغلقنا التحقيق، ويمكنكم فتح لعبة جديدة متى ما حبيتوا بـ /new_game ✨")
 
 @bot.callback_query_handler(func=lambda call: call.data in ["join", "leave"])
 def handle_registration(call):
@@ -111,7 +130,7 @@ def handle_registration(call):
             return
 
     players_list = "\n".join([f"- {p['name']}" for p in game_data["players"].values()])
-    text = f"💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nاللاعبون المسجلين ({len(game_data['players'])}):\n{players_list}\n\nلبدء اللعبة (عند الوصول لـ 5 لاعبين فأكثر) اكتبي /start_game"
+    text = f"💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nاللاعبون المسجلين ({len(game_data['players'])}):\n{players_list}\n\nلبدء اللعبة (عند الوصول لـ 5 لاعبين فأكثر) اكتبي /start_game\nولإلغاء اللعبة اكتبي /stop_game"
     
     markup = InlineKeyboardMarkup(row_width=2)
     markup.add(InlineKeyboardButton("دخول للعبة 🟢", callback_data="join"),
@@ -125,21 +144,18 @@ def handle_registration(call):
 def start_game(message):
     num_players = len(game_data["players"])
     if num_players < 5:
-        bot.reply_to(message, f"عذراً، العدد الحالي ({num_players})، ويجب أن يكون 5 لاعبين على الأقل لبدء اللعبة!")
+        bot.reply_to(message, f"عذراً، العدد الحالي ({num_players}), ويجب أن يكون 5 لاعبين على الأقل لبدء اللعبة!")
         return
 
     game_data["is_playing"] = True
     try: bot.unpin_chat_message(message.chat.id, game_data["reg_msg_id"])
     except: pass
 
-    bot.send_message(message.chat.id, "🚨 **أغلقوا الأبواب! وقعت الجريمة!**\nالبوت (الطبيب الشرعي) يستعد لفحص مسرح الجريمة وتوزيع الأدوار بالخاص... ⏳")
+    bot.send_message(message.chat.id, "🚨 **أغلقوا الأبواب! وقعت الجريمة!**\nالبوت (الطبيب الشرعي) يستعد لفحص مسرح الجريمة وتوزيع الأدوار بالخاص... ⏳\n(لإلغاء اللعبة بأي وقت يمكنكم كتابة /stop_game)")
 
     players_list = list(game_data["players"].keys())
     random.shuffle(players_list)
 
-    # توزيع الأدوار حسب العدد
-    # 5 لاعبين: 1 قاتل، والباقي محققون
-    # 6 لاعبين فأكثر: 1 قاتل، 1 شريك، 1 شاهد عيان، والباقي محققون
     game_data["killer_id"] = players_list[0]
     game_data["players"][game_data["killer_id"]]["role"] = "قاتل"
 
@@ -157,7 +173,6 @@ def start_game(message):
     for uid in investigators:
         game_data["players"][uid]["role"] = "محقق"
 
-    # توزيع البطاقات (4 أسلحة و4 أدلة لكل لاعب عدا الطبيب)
     needed_cards = len(players_list) * 4
     shuffled_weapons = random.sample(WEAPONS, min(needed_cards, len(WEAPONS)))
     shuffled_evidence = random.sample(EVIDENCE, min(needed_cards, len(EVIDENCE)))
@@ -182,18 +197,12 @@ def start_game(message):
         except:
             bot.send_message(message.chat.id, f"تنبيه: يجب على {game_data['players'][uid]['name']} مراسلة البوت بالخاص أولاً لتصلهم البطاقات!")
 
-    # مطالبة القاتل باختيار السلاح والدليل سراً
     prompt_killer_selection(game_data["killer_id"])
 
 @bot.message_handler(commands=['reset'])
 def reset_game(message):
-    game_data["is_playing"] = False
-    game_data["players"].clear()
-    game_data["current_round"] = 0
-    game_data["accusers"].clear()
-    game_data["pending_vote"].clear()
-    game_data["crime_details"] = {"weapon": None, "evidence": None}
-    bot.reply_to(message, "🔄 تم تصفير اللعبة وإلغاؤها. لبدء لعبة جديدة اكتبي /new_game")
+    # ربط أمر reset بأمر الإيقاف العام لتسهيل الاستخدام
+    stop_game_command(message)
 
 # ==========================================
 # 5. اختيار القاتل لجريمته بالخاص
@@ -229,7 +238,6 @@ def handle_killer_choices(call):
         bot.edit_message_text(f"تم تسجيل جريمتك بنجاح ✅\nالسلاح: {game_data['crime_details']['weapon']}\nالدليل: {evidence}", chat_id=uid, message_id=call.message.message_id)
         
         bot.send_message(game_data["chat_id"], "🕵️‍♂️ **بدأت التحقيقات الرسمية!**\nالطبيب الشرعي (البوت) يبدأ الآن الجولة الأولى من التلميحات...")
-        # بدء الجولة الأولى
         start_round(1)
 
 # ==========================================
@@ -240,18 +248,14 @@ def start_round(round_num):
     game_data["current_round"] = round_num
 
     if round_num > 5:
-        # الانتقال للجولة الحاسمة السادسة
         start_final_round()
         return
 
     cat_name, options = HINTS_CATEGORIES[round_num]
     chosen_hint = random.choice(options)
 
-    # حفظ التلميح أو تنفيذه (هنا البوت كمستكشف يختار التلميح ويرسله)
-    bot.send_message(game_data["chat_id"], f"🩺 **[الجولة رقم {round_num}] تقرير الطبيب الشرعي:**\n- {cat_name}: **{chosen_hint}**\n\n⏳ أمامكم 7 دقائق للتفكير والتشاور قبل سؤال الاتهام.")
+    bot.send_message(game_data["chat_id"], f"🩺 **[الجولة رقم {round_num}] تقرير الطبيب الشرعي:**\n- {cat_name}: **{chosen_hint}**\n\n⏳ أمامكم 7 دقائق للتفكير والتشاور قبل سؤال الاتهام.\n(إذا أردتم إلغاء اللعبة في أي وقت اكتبوا /stop_game)")
 
-    # جدولة سؤال التصويت بعد 7 دقائق (420 ثانية)
-    # ملاحظة: في بيئة البوت الحقيقية، نستخدم threading.Timer للانتظار 7 دقائق
     import threading
     timer = threading.Timer(420, prompt_vote_question)
     timer.start()
@@ -281,15 +285,14 @@ def handle_vote_decision(call):
         try: bot.edit_message_text("تم اختيار الاستمرار والتأني. ننتظر الجولة التالية...", call.message.chat.id, call.message.message_id)
         except: pass
         
-        # الانتقال للجولة التالية بعد انتهاء الوقت أو فوراً إذا اختاروا لا
         next_r = game_data["current_round"] + 1
         start_round(next_r)
 
 # ==========================================
-# 7. مرحلة التصويت الثلاثي (دقيقة ونص للجولات، دقيقتان للأخيرة)
+# 7. مرحلة التصويت الثلاثي
 # ==========================================
 def start_triple_voting(is_final=False):
-    # الخطوة 1: التصويت على المشتبه به (القاتل)
+    if not game_data["is_playing"]: return
     game_data["pending_vote"] = {"suspects": {}, "weapons": {}, "evidence": {}, "step": "suspect", "is_final": is_final}
     
     duration_text = "دقيقتين (120 ثانية)" if is_final else "دقيقة ونص (90 ثانية)"
@@ -306,6 +309,7 @@ def start_triple_voting(is_final=False):
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("v_sus_") or call.data.startswith("v_wea_") or call.data.startswith("v_evi_"))
 def collect_votes(call):
+    if not game_data["is_playing"]: return
     uid = call.from_user.id
     if uid not in game_data["players"]: return
     
@@ -331,24 +335,23 @@ def process_suspect_vote_result():
         bot.send_message(game_data["chat_id"], "⏰ انتهى وقت التصويت على المشتبه به ولم تصوت أي محققة!")
         return
         
-    # حساب الأكثر تصويتاً
     from collections import Counter
     counts = Counter(votes.values())
     top_suspect_id, _ = counts.most_common(1)[0]
     game_data["pending_vote"]["chosen_suspect"] = top_suspect_id
     
     suspect_name = game_data["players"][top_suspect_id]["name"]
-    bot.send_message(game_data["chat_id"], f"🎯 النتيجة للأغلبية في المشتبه به: **{suspect_name}**\n\nالان ننتقل للتصويت الثاني...")
+    bot.send_message(game_data["chat_id"], f"🎯 النتيجة للأغلبية في المشتبه به: **{suspect_name}**\n\nالآن ننتقل للتصويت الثاني...")
     
-    # الانتقال للتصويت الثاني (السلاح)
     start_weapon_vote()
 
 def start_weapon_vote():
+    if not game_data["is_playing"]: return
     is_final = game_data["pending_vote"].get("is_final", False)
     duration_text = "دقيقتين" if is_final else "دقيقة ونص"
     
     markup = InlineKeyboardMarkup(row_width=2)
-    for w in WEAPONS[:10]: # عينة من الأسلحة المتاحة للتصويت
+    for w in WEAPONS[:10]:
         markup.add(InlineKeyboardButton(w, callback_data=f"v_wea_{w}"))
 
     bot.send_message(game_data["chat_id"], f"🗳️ **مرحلة التصويت (2/3): ما هو سلاح الجريمة؟**\nأمامكم **{duration_text}** لاختيار السلاح:", reply_markup=markup)
@@ -374,6 +377,7 @@ def process_weapon_vote_result():
     start_evidence_vote()
 
 def start_evidence_vote():
+    if not game_data["is_playing"]: return
     is_final = game_data["pending_vote"].get("is_final", False)
     duration_text = "دقيقتين" if is_final else "دقيقة ونص"
     
@@ -412,38 +416,31 @@ def evaluate_final_accusation():
 
     bot.send_message(game_data["chat_id"], f"🔍 **نتيجة الاتهام الرسمي:**\n- المشتبه به: {game_data['players'][chosen_suspect]['name']}\n- السلاح: {chosen_weapon}\n- الدليل: {chosen_evidence}")
 
-    # التحقق هل الاتهام صحيح 100%
     if chosen_suspect == actual_killer and chosen_weapon == actual_weapon and chosen_evidence == actual_evidence:
-        # الاتهام صحيح! لا يفوزون فوراً، بل نبدأ فرصة شاهد العيان الأخيرة للقاتل والشريك
         trigger_witness_guess_opportunity()
     else:
-        # الاتهام خاطئ
         is_final = game_data["pending_vote"].get("is_final", False)
         if is_final:
-            # إذا كانت الجولة الأخيرة وخطأ ➔ فوز القاتل والشريك وتنهي اللعبة
             killer_name = game_data["players"][actual_killer]["name"]
             bot.send_message(game_data["chat_id"], f"❌ **اتهام خاطئ في الجولة الحاسمة!**\n\n💀 **انتهت اللعبة! فاز القاتل والشريك!**\nالقاتل الحقيقي كان: {killer_name}\nالسلاح: {actual_weapon}\nالدليل: {actual_evidence}\n\nللبدء من جديد اكتبي /new_game")
             game_data["is_playing"] = False
         else:
-            bot.send_message(game_data["chat_id"], "❌ **الاتهام خاطئ!** ضاعت فرصة الاتهام لهذه الجولة، وتستمر الغموض والجولات التالية...")
-            # الانتقال للجولة التالية
+            bot.send_message(game_data["chat_id"], "❌ **الاتهام خاطئ!** ضاعت فرصة الاتهام لهذه الجولة، وتستمر الجولات التالية...")
             next_r = game_data["current_round"] + 1
             start_round(next_r)
 
 def trigger_witness_guess_opportunity():
-    bot.send_message(game_data["chat_id"], "✅ **لقد اخترتم العناصر الصحيحة للجريمة بدقة تامة!**\n\nلكن انتظروا... قبل إعلان فوز المحققين رسمياً، يحصل **[القاتل والشريك]** على فرصة أخيره لإنقاذ أنفسهم ومعرفة **(شاهد العيان)**!")
+    bot.send_message(game_data["chat_id"], "✅ **لقد اخترتم العناصر الصحيحة للجريمة بدقة تامة!**\n\nلكن انتظروا... قبل إعلان فوز المحققين رسمياً، يحصل **[القاتل والشريك]** على فرصة أخيرة لمعرفة **(شاهد العيان)**!")
     
     killer_id = game_data["killer_id"]
     partner_id = game_data["partner_id"]
     witness_id = game_data["witness_id"]
 
     if not witness_id:
-        # لو ما فيه شاهد (عدد أقل من 6)، يفوزون المحققين فوراً
-        bot.send_message(game_data["chat_id"], "🎉 **فاز المحققون تماماً!** تم القبض على القاتل وكشف الحقيقة بدون شاهد عيان يعيقهم!\n\nلبدء لعبة جديدة اكتبي /new_game")
+        bot.send_message(game_data["chat_id"], "🎉 **فاز المحققون تماماً!** تم القبض على القاتل وكشف الحقيقة بدون شاهد عيان!\n\nلبدء لعبة جديدة اكتبي /new_game")
         game_data["is_playing"] = False
         return
 
-    # إرسال أزرار للقاتل (أو الشريك) لتحديد شاهد العيان
     markup = InlineKeyboardMarkup(row_width=1)
     for uid, p in game_data["players"].items():
         if p["role"] not in ["قاتل", "شريك"]:
@@ -455,6 +452,7 @@ def trigger_witness_guess_opportunity():
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("wit_guess_"))
 def handle_witness_guess(call):
+    if not game_data["is_playing"]: return
     uid = call.from_user.id
     if uid not in [game_data["killer_id"], game_data["partner_id"]]:
         bot.answer_callback_query(call.id, "هذا الاختيار خاص بالقاتل والشريك فقط!", show_alert=True)
@@ -478,14 +476,11 @@ def start_final_round():
     if not game_data["is_playing"]: return
     bot.send_message(game_data["chat_id"], "⚡ **[الجولة السادسة والأخيرة - الحاسمة!]**\n\nانتهت جميع التلميحات المتاحة للطبيب الشرعي.\nلا توجد أسئلة استباقية الآن؛ يبدأ **التصويت الثلاثي الإجباري** فوراً لتحديد مصير المدينة!\n\n⏳ كل مرحلة تصويت ستستغرق **دقيقتين كاملتين** للتفكير العميق.")
     
-    # بدء التصويت الثلاثي بنظام الجولة الأخيرة (دقيقتين لكل مرحلة)
     start_triple_voting(is_final=True)
 
 # ==========================================
 # 10. التشغيل النهائي (Web Service متوافق مع Render)
 # ==========================================
 if __name__ == "__main__":
-    # تشغيل البوت في خلفية الآلة
     Thread(target=lambda: bot.polling(none_stop=True)).start()
-    # تشغيل خادم الويب في الواجهة الرئيسية لمنع أخطاء Render Ports
     run_web()
