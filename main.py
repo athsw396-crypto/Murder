@@ -50,48 +50,43 @@ HINTS_CATEGORIES = {
 
 game_data = {
     "is_playing": False,
-    "players": {},          # user_id: {"name": str, "role": str, "weapons": [], "evidence": []}
+    "players": {},          
     "chat_id": None,
     "reg_msg_id": None,
     "killer_id": None,
     "partner_id": None,
     "witness_id": None,
     "crime_details": {"weapon": None, "evidence": None},
-    "current_round": 0,     # من 1 إلى 6
+    "current_round": 0,     
     "accusers": [],         
     "pending_vote": {}      
 }
 
 # ==========================================
-# 4. مرحلة التسجيل وأوامر الإيقاف
+# 4. مرحلة التسجيل وأوامر الإيقاف المعدلة
 # ==========================================
 @bot.message_handler(commands=['new_game'])
 def start_registration(message):
-    if game_data["is_playing"]:
-        bot.reply_to(message, "اللعبة قائمة بالفعل! إذا تبغون تلغونها وتوقفونها اكتبي /stop_game")
-        return
-
-    game_data["chat_id"] = message.chat.id
+    # تصفير أي حالة سابقة تلقائياً قبل فتح تسجيل جديد
+    game_data["is_playing"] = False
     game_data["players"].clear()
     game_data["current_round"] = 0
-    game_data["accusers"].clear()
     game_data["pending_vote"].clear()
+
+    game_data["chat_id"] = message.chat.id
 
     markup = InlineKeyboardMarkup(row_width=2)
     markup.add(InlineKeyboardButton("دخول للعبة 🟢", callback_data="join"),
                InlineKeyboardButton("خروج 🔴", callback_data="leave"))
 
-    msg = bot.send_message(message.chat.id, "💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nالحد الأدنى للبدء: 5 لاعبين.\n(يمكنكم إيقاف اللعبة وإلغاؤها بأي وقت بـ /stop_game)\n\nاللاعبون المسجلين (0):\n", reply_markup=markup)
+    msg = bot.send_message(message.chat.id, "💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nالحد الأدنى للبدء: 5 لاعبين.\n(لإلغاء التسجيل في أي وقت اكتبي /stop_game)\n\nاللاعبون المسجلين (0):\n", reply_markup=markup)
     game_data["reg_msg_id"] = msg.message_id
     try: bot.pin_chat_message(message.chat.id, msg.message_id)
     except: pass
 
 @bot.message_handler(commands=['stop_game', 'stop'])
 def stop_game_command(message):
-    if not game_data["is_playing"] and not game_data["players"]:
-        bot.reply_to(message, "ما فيه لعبة شغالة أساساً عشان نقفلها!")
-        return
-
+    # إيقاف شامل لأي حالة (سواء تسجيل أو لعبة قائمة)
     game_data["is_playing"] = False
     game_data["players"].clear()
     game_data["current_round"] = 0
@@ -100,10 +95,11 @@ def stop_game_command(message):
     try:
         if game_data["chat_id"] and game_data["reg_msg_id"]:
             bot.unpin_chat_message(game_data["chat_id"], game_data["reg_msg_id"])
+            bot.delete_message(game_data["chat_id"], game_data["reg_msg_id"])
     except:
         pass
 
-    bot.reply_to(message, "🛑 **تم إلغاء وإيقاف اللعبة بنجاح!**\nأغلقنا التحقيق، ويمكنكم فتح لعبة جديدة متى ما حبيتوا بـ /new_game ✨")
+    bot.reply_to(message, "🛑 **تم إلغاء وإيقاف اللعبة أو التسجيل بنجاح!**\nتم تنظيف الذاكرة بالكامل، ويمكنكم فتح لعبة جديدة الآن بـ /new_game ✨")
 
 @bot.callback_query_handler(func=lambda call: call.data in ["join", "leave"])
 def handle_registration(call):
@@ -130,7 +126,7 @@ def handle_registration(call):
             return
 
     players_list = "\n".join([f"- {p['name']}" for p in game_data["players"].values()])
-    text = f"💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nاللاعبون المسجلين ({len(game_data['players'])}):\n{players_list}\n\nلبدء اللعبة (عند الوصول لـ 5 لاعبين فأكثر) اكتبي /start_game\nولإلغاء اللعبة اكتبي /stop_game"
+    text = f"💀 **جريمة جديدة على وشك الحدوث!**\n\nالبوت هو الطبيب الشرعي 👨‍⚕️.\nاللاعبون المسجلون ({len(game_data['players'])}):\n{players_list}\n\nلبدء اللعبة (عند الوصول لـ 5 لاعبين فأكثر) اكتبي /start_game\nولإلغاء اللعبة اكتبي /stop_game"
     
     markup = InlineKeyboardMarkup(row_width=2)
     markup.add(InlineKeyboardButton("دخول للعبة 🟢", callback_data="join"),
@@ -144,7 +140,7 @@ def handle_registration(call):
 def start_game(message):
     num_players = len(game_data["players"])
     if num_players < 5:
-        bot.reply_to(message, f"عذراً، العدد الحالي ({num_players}), ويجب أن يكون 5 لاعبين على الأقل لبدء اللعبة!")
+        bot.reply_to(message, f"عذراً، العدد الحالي ({num_players})، ويجب أن يكون 5 لاعبين على الأقل لبدء اللعبة!")
         return
 
     game_data["is_playing"] = True
@@ -201,7 +197,6 @@ def start_game(message):
 
 @bot.message_handler(commands=['reset'])
 def reset_game(message):
-    # ربط أمر reset بأمر الإيقاف العام لتسهيل الاستخدام
     stop_game_command(message)
 
 # ==========================================
@@ -466,7 +461,7 @@ def handle_witness_guess(call):
         bot.send_message(game_data["chat_id"], f"🔥 **مفاجأة صادمة!**\nعرف القاتل والشريك أن ({witness_name}) هو شاهد العيان وقاما بإسكاته في اللحظة الأخيرة!\n\n👑 **فاز القاتل والشريك ونجيا بفعلتهما!**\n\nللبدء من جديد اكتبي /new_game")
         game_data["is_playing"] = False
     else:
-        bot.send_message(game_data["chat_id"], "❌ **فشل القاتل والشريك في تخمين شاهد العيان!**\n\n🎉 **فاز المحققون انتصاراً ساحقاً!**\n\nللبدء من جديد اكتبي /new_game")
+        bot.send_message(game_data["chat_id"], "❌ **فشل القاتل والشريك في تخمين شاهد العيان!**\n\n🎉 **فاز المحققون انتصاراً ساحقاً!**\n\nلبدء لعبة جديدة اكتبي /new_game")
         game_data["is_playing"] = False
 
 # ==========================================
