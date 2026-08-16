@@ -222,7 +222,7 @@ def handle_killer_choices(call):
         start_round(chat_id, 1)
 
 # ==========================================
-# 3. نظام الجولات وتصويت الأغلبية المبدئي (نعم/لا) مباشرة بعد الدليل
+# 3. نظام الجولات وتصويت الأغلبية المبدئي
 # ==========================================
 def start_round(chat_id, round_num):
     g = get_game(chat_id)
@@ -243,7 +243,6 @@ def start_round(chat_id, round_num):
             start_round(chat_id, round_num + 1)
         threading.Timer(420, timer_normal).start()
     else:
-        # إرسال التلميح مباشرة مع سؤال التصويت
         bot.send_message(chat_id, hint_msg, parse_mode="HTML")
         prompt_vote_question(chat_id, round_num)
 
@@ -280,7 +279,6 @@ def handle_pre_vote(call):
     g["pre_vote"]["votes"][uid] = decision
     bot.answer_callback_query(call.id, f"تم تسجيل صوتك: {'نعم' if decision == 'yes' else 'لا'}")
     
-    # إنهاء التصويت مبكراً لو الكل صوت
     if len(g["pre_vote"]["votes"]) >= len(g["players"]):
         evaluate_pre_vote(chat_id, g["pre_vote"]["round_num"])
 
@@ -303,7 +301,6 @@ def evaluate_pre_vote(chat_id, round_num):
         bot.send_message(chat_id, "🛑 <b>الأغلبية اختارت (نعم)!</b> ننتقل فوراً إلى التصويت النهائي...", parse_mode="HTML")
         start_triple_voting(chat_id, is_final=False)
     else:
-        # إذا كانت الإجابة لا، البوت ينتظر باقي الـ 7 دقائق (يعني 6 دقائق متبقية بعد استهلاك دقيقة بالتصويت)
         bot.send_message(chat_id, "⏩ <b>الأغلبية اختارت (لا) أو حدث تعادل.</b>\nستكمل الجولة وقتها المتبقي (6 دقائق)...", parse_mode="HTML")
         def timer_resume():
             g_c = get_game(chat_id)
@@ -313,7 +310,7 @@ def evaluate_pre_vote(chat_id, round_num):
         threading.Timer(360, timer_resume).start()
 
 # ==========================================
-# 4. نظام التصويت الديناميكي الثلاثي (مع العقاب إذا كان خاطئ)
+# 4. نظام التصويت الديناميكي الثلاثي (تم تعديله لدقيقتين)
 # ==========================================
 def start_triple_voting(chat_id, is_final=False):
     g = get_game(chat_id)
@@ -324,8 +321,9 @@ def start_triple_voting(chat_id, is_final=False):
     for uid, p in g["players"].items():
         markup.add(InlineKeyboardButton(p['name'], callback_data=f"vs_{chat_id}_{uid}"))
 
-    bot.send_message(chat_id, "🗳️ <b>التصويت (1/3): من هو القاتل؟</b>\n(أمامكم دقيقة ونصف، وسينتهي فور تصويت الجميع):", reply_markup=markup, parse_mode="HTML")
-    threading.Timer(90, lambda: process_suspect_vote(chat_id)).start()
+    # تغيير الوقت إلى 120 ثانية (دقيقتين)
+    bot.send_message(chat_id, "🗳️ <b>التصويت (1/3): من هو القاتل؟</b>\n(أمامكم دقيقتان، وسينتهي فور تصويت الجميع):", reply_markup=markup, parse_mode="HTML")
+    threading.Timer(120, lambda: process_suspect_vote(chat_id)).start()
 
 @bot.callback_query_handler(func=lambda call: call.data.startswith("vs_") or call.data.startswith("vw_") or call.data.startswith("ve_"))
 def collect_votes(call):
@@ -383,8 +381,8 @@ def process_suspect_vote(chat_id):
     markup = InlineKeyboardMarkup(row_width=2)
     for i, w in enumerate(WEAPONS): 
         markup.add(InlineKeyboardButton(w, callback_data=f"vw_{chat_id}_{i}"))
-    bot.send_message(chat_id, "🗳️ <b>التصويت (2/3): سلاح الجريمة؟</b>\n(أمامكم دقيقة ونصف):", reply_markup=markup, parse_mode="HTML")
-    threading.Timer(90, lambda: process_weapon_vote(chat_id)).start()
+    bot.send_message(chat_id, "🗳️ <b>التصويت (2/3): سلاح الجريمة؟</b>\n(أمامكم دقيقتان):", reply_markup=markup, parse_mode="HTML")
+    threading.Timer(120, lambda: process_weapon_vote(chat_id)).start()
 
 def process_weapon_vote(chat_id):
     g = get_game(chat_id)
@@ -399,8 +397,8 @@ def process_weapon_vote(chat_id):
     markup = InlineKeyboardMarkup(row_width=2)
     for i, e in enumerate(EVIDENCE):
         markup.add(InlineKeyboardButton(e, callback_data=f"ve_{chat_id}_{i}"))
-    bot.send_message(chat_id, "🗳️ <b>التصويت (3/3): الدليل المتروك؟</b>\n(أمامكم دقيقة ونصف):", reply_markup=markup, parse_mode="HTML")
-    threading.Timer(90, lambda: evaluate_final_accusation(chat_id)).start()
+    bot.send_message(chat_id, "🗳️ <b>التصويت (3/3): الدليل المتروك؟</b>\n(أمامكم دقيقتان):", reply_markup=markup, parse_mode="HTML")
+    threading.Timer(120, lambda: evaluate_final_accusation(chat_id)).start()
 
 def evaluate_final_accusation(chat_id):
     g = get_game(chat_id)
@@ -424,7 +422,6 @@ def evaluate_final_accusation(chat_id):
             bot.send_message(chat_id, f"❌ <b>اتهام خاطئ ونهائي!</b>\nفاز القاتل: {g['players'][g['killer_id']]['name']}!\nالسلاح الحقيقي: {g['crime_details']['weapon']}\nالدليل الحقيقي: {g['crime_details']['evidence']}", parse_mode="HTML")
             reset_game(chat_id)
         else:
-            # هنا العقاب اللي سألتي عنه: خسارة الجولة والانتقال للتي تليها مباشرة
             bot.send_message(chat_id, "❌ <b>الاتهام خاطئ!</b> ضاعت فرصتكم في هذه الجولة، ننتقل للجولة التالية مباشرة...", parse_mode="HTML")
             start_round(chat_id, g["current_round"] + 1)
 
@@ -474,7 +471,7 @@ def get_message():
 
 @app.route('/')
 def home():
-    return "البوت يعمل بنظام التصويت الفوري المطور!"
+    return "البوت يعمل بكامل الخصائص وأوقات التصويت المحدثة (120 ثانية)!"
 
 if __name__ == "__main__":
     bot.remove_webhook()
