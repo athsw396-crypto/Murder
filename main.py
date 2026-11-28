@@ -24,8 +24,7 @@ MAX_PLAYERS = 10
 EXTRA_ROLES_FROM = 6       # من 6 لاعبين وفوق: يدخل الشريك وشاهد العيان
 CARDS_PER_PLAYER = 4
 TOTAL_ROUNDS = 5           # بعد آخر جولة يجي الاتهام النهائي الإجباري
-FIRST_VOTE_ROUND = 1       # من هالجولة يبدأ سؤال "نتهم ولا نكمل؟"
-ACCUSATIONS_ALLOWED = 2    # عدد فرص الاتهام للمحققين في اللعبة كلها
+EARLY_ACCUSATIONS = 1      # فرص الاتهام المبكر بالزر (والاتهام النهائي مضمون دايماً)
 
 KILLER_SECONDS = 180       # وقت القاتل يختار السلاح والدليل
 FORENSIC_SECONDS = 180     # وقت الطبيب الشرعي يكتب تقرير الجولة
@@ -64,26 +63,17 @@ EVIDENCE = [
 ]
 
 # ==========================================
-# بطاقات تقرير الطبيب الشرعي
-# البطاقة 0 و 1 ثابتة في الجولة الأولى، والباقي يختار منها الطبيب كل جولة
+# تقرير الطبيب الشرعي: تلميح واحد كل جولة وبنفس الترتيب
+# الطبيب الشرعي هو اللي يختار الإجابة المناسبة للجريمة
 # ==========================================
 TILES = [
-    ("سبب الوفاة", ["اختناق", "ضربة قوية", "نزيف حاد", "تسمم", "حرق أو صعق", "مرض أو مضاعفات"]),
-    ("موقع الجريمة", ["غرفة نوم", "مطبخ", "حمام", "مكان عمل", "مكان عام", "مكان مهجور"]),
-    ("مادة السلاح", ["معدن", "خشب", "مادة كيميائية", "قماش أو حبال", "زجاج أو حجر", "كهربائي أو إلكتروني"]),
-    ("شكل السلاح", ["حاد", "ثقيل", "طويل", "صغير", "سائل أو غاز", "ناري"]),
-    ("نوع الدليل", ["شيء شخصي", "ورقة", "ملابس أو إكسسوار", "جهاز إلكتروني", "أثر جسدي", "أداة يومية"]),
-    ("حجم الدليل", ["أصغر من الإصبع", "بحجم الكف", "بحجم الكتاب", "كبير", "خفيف جداً", "ثقيل"]),
-    ("حالة الجثة", ["دافئة", "باردة", "متيبسة", "منقولة من مكانها", "مغطاة", "سليمة ظاهرياً"]),
-    ("مسرح الجريمة", ["مرتب", "فوضوي", "آثار سحب", "زجاج مكسور", "آثار أقدام", "رائحة حريق"]),
-    ("وقت الجريمة", ["الفجر", "الصباح", "الظهر", "العصر", "المغرب", "منتصف الليل"]),
-    ("مدة الجريمة", ["لحظات", "دقائق", "أقل من ساعة", "ساعات", "على مراحل", "غير معروفة"]),
-    ("دافع الجريمة", ["انتقام", "طمع أو ورث", "غيرة", "خلاف مالي", "إخفاء سر", "بدون دافع واضح"]),
-    ("انطباع عن القاتل", ["هادئ ومخطط", "متهور", "عنده خبرة", "مرتبك", "قريب من الضحية", "غريب عن الضحية"]),
-    ("ملاحظة شاهد", ["صوت عراك", "رائحة غريبة", "شخص يهرب", "ضوء مطفأ", "باب مفتوح", "لا شيء غريب"]),
+    ("موقع القتل", ["غرفة النوم", "الحمام", "المطبخ", "مكان العمل", "مكان عام", "مكان مهجور"]),
+    ("سبب الوفاة / الإصابة", ["نزيف حاد", "تسمم مباغت", "اختناق", "مرض مزمن مفاجئ", "صدمة أو ضربة قوية"]),
+    ("الأدلة المتروكة", ["بقعة دم", "أثر حذاء", "خاتم أو إكسسوار", "منديل ورقي", "زر قميص مقطوع"]),
+    ("دافع الجريمة", ["انتقام قديم", "طمع ورث", "غيرة وحسد", "خلاف مالي", "إخفاء سر خطير"]),
+    ("أدلة الشاهد / ملاحظات إضافية", ["صوت عراك خفيف", "رائحة غريبة", "شخص مريب هارب", "توقيت مشبوه", "باب مفتوح"]),
 ]
-FIXED_TILES = [0, 1]
-TILE_OFFER_SIZE = 3
+assert len(TILES) >= TOTAL_ROUNDS, "لازم يكون فيه تلميح لكل جولة"
 
 assert (MAX_PLAYERS - 1) * CARDS_PER_PLAYER <= min(len(WEAPONS), len(EVIDENCE)), "البطاقات ما تكفي لهذا العدد"
 
@@ -159,8 +149,8 @@ def new_game_state():
         "players": {}, "reg_msg_id": None,
         "forensic_id": None, "killer_id": None, "partner_id": None, "witness_id": None,
         "weapon": None, "evidence": None, "killer_msg_id": None,
-        "round": 0, "hints": [], "used_tiles": set(), "forensic": None,
-        "accusations_left": ACCUSATIONS_ALLOWED,
+        "round": 0, "hints": [], "forensic": None,
+        "accusations_left": EARLY_ACCUSATIONS,
         "pre_vote": None, "accusation": None, "vote": None, "witness_msgs": [],
         "discussion_ends": 0, "early_round": 0,
     }
@@ -248,14 +238,15 @@ def cmd_rules(message):
     send(message.chat.id,
          "📖 <b>طريقة اللعب</b>\n\n"
          f"🩺 <b>{ROLE_FORENSIC}</b>: يعرف الحل كامل، وممنوع يكتب في القروب. "
-         "كل جولة يختار تلميح من تقريره عشان يوجّه المحققين.\n"
+         "كل جولة يختار إجابة تلميح جديد عشان يوجّه المحققين.\n"
          f"🔪 <b>{ROLE_KILLER}</b>: يختار سلاح ودليل من بطاقاته، ويحاول يضلل الكل.\n"
          f"🤝 <b>{ROLE_PARTNER}</b> (من {EXTRA_ROLES_FROM} لاعبين): يعرف القاتل والجريمة ويساعده.\n"
          f"👀 <b>{ROLE_WITNESS}</b> (من {EXTRA_ROLES_FROM} لاعبين): يعرف القاتل وشريكه بدون ما يعرف مين مين.\n"
          f"🕵️ <b>{ROLE_INVESTIGATOR}</b>: يحلل التقرير ويكشف القاتل.\n\n"
          "🎯 <b>الفوز</b>: المحققون لازم يحددون القاتل والسلاح والدليل صح. "
          "السلاح والدليل لازم يكونون من بطاقات المتهم نفسه.\n"
-         f"🛡️ عندكم {ACCUSATIONS_ALLOWED} فرص اتهام بس، والاتهام الخاطئ يخصم فرصة.\n"
+         f"🛑 قبل الجولة الأخيرة عندكم {EARLY_ACCUSATIONS} فرصة اتهام مبكر: تضغطون الزر متى ما بغيتوا، ولو غلطتوا تكملون الجولات عادي.\n"
+         "⚡ الجولة الأخيرة: 7 دقائق نقاش وبعدها الاتهام النهائي.\n"
          "😈 لو انكشف القاتل، يقدر يربح إذا عرف مين شاهد العيان!")
 
 
@@ -402,7 +393,7 @@ def cmd_start_game(message):
          f"🩺 {ROLE_FORENSIC}: <b>{name_of(g, g['forensic_id'])}</b>\n"
          "(يعرف الحل، وممنوع يتكلم في القروب. يساعدكم بالتقارير فقط)\n\n"
          f"👥 بينكم قاتل{extras}.\n"
-         f"🛡️ عندكم {ACCUSATIONS_ALLOWED} فرص اتهام في اللعبة كلها.\n\n"
+         f"🛑 عندكم {EARLY_ACCUSATIONS} فرصة اتهام مبكر، والاتهام النهائي في آخر جولة.\n\n"
          "القاتل يختار سلاحه ودليله بالخاص الحين...")
     start_killer_pick(chat_id)
 
@@ -478,9 +469,7 @@ def start_round(chat_id, n):
     if n > TOTAL_ROUNDS:
         return start_accusation(chat_id, final=True)
 
-    # الجولة الأولى: سبب الوفاة + الموقع. بعدها: الطبيب يختار بطاقة جديدة كل جولة
-    queue = list(FIXED_TILES) if n == 1 else [None]
-    g["forensic"] = {"queue": queue, "tile": None, "offer": [], "msg_id": None}
+    g["forensic"] = {"tile": n - 1, "msg_id": None}
     new_phase(g, "forensic")
     send(chat_id, f"🩺 <b>الجولة {n}/{TOTAL_ROUNDS}</b>: الطبيب الشرعي يكتب تقريره...")
     prompt_forensic(chat_id)
@@ -489,22 +478,10 @@ def start_round(chat_id, n):
 
 def prompt_forensic(chat_id):
     g = games[chat_id]
-    f = g["forensic"]
-    pid = g["phase_id"]
-    item = f["queue"].pop(0)
-    header = f"{crime_summary(g)}\n\n📋 التقرير الحالي:\n{report_text(g)}\n\n"
-
-    if item is None:
-        unused = [t for t in range(len(TILES)) if t not in g["used_tiles"]]
-        f["offer"] = random.sample(unused, min(TILE_OFFER_SIZE, len(unused)))
-        markup = keyboard([(TILES[t][0], cb("ft", chat_id, pid, t)) for t in f["offer"]], row_width=1)
-        text = header + f"🃏 <b>الجولة {g['round']}</b>: اختر نوع التلميح اللي بتضيفه:"
-    else:
-        f["tile"] = item
-        text = header + option_prompt(item)
-        markup = option_markup(chat_id, pid, item)
-
-    f["msg_id"] = msg_id_of(send(g["forensic_id"], text, markup))
+    tile = g["forensic"]["tile"]
+    text = (f"{crime_summary(g)}\n\n📋 التقرير الحالي:\n{report_text(g)}\n\n"
+            f"🃏 <b>الجولة {g['round']}</b>\n" + option_prompt(tile))
+    g["forensic"]["msg_id"] = msg_id_of(send(g["forensic_id"], text, option_markup(chat_id, g["phase_id"], tile)))
 
 
 def option_prompt(tile):
@@ -513,19 +490,6 @@ def option_prompt(tile):
 
 def option_markup(chat_id, pid, tile):
     return keyboard([(opt, cb("fo", chat_id, pid, i)) for i, opt in enumerate(TILES[tile][1])])
-
-
-def on_forensic_tile(call, chat_id, g, args):
-    if call.from_user.id != g["forensic_id"]:
-        return answer(call, "للطبيب الشرعي فقط!", True)
-    f = g["forensic"]
-    tile = int(args[0])
-    if f["tile"] is not None or tile not in f["offer"]:
-        return answer(call)
-    f["tile"] = tile
-    answer(call)
-    edit(call.message.chat.id, call.message.message_id, option_prompt(tile),
-         option_markup(chat_id, g["phase_id"], tile))
 
 
 def on_forensic_option(call, chat_id, g, args):
@@ -537,7 +501,6 @@ def on_forensic_option(call, chat_id, g, args):
         return answer(call)
 
     g["hints"].append((g["round"], tile, opt))
-    g["used_tiles"].add(tile)
     f["tile"] = None
     answer(call, "تم إرسال التلميح")
     edit(call.message.chat.id, call.message.message_id,
@@ -546,11 +509,7 @@ def on_forensic_option(call, chat_id, g, args):
          f"🩺 <b>تقرير الطبيب الشرعي (الجولة {g['round']})</b>\n"
          f"🆕 {esc(TILES[tile][0])}: <b>{esc(TILES[tile][1][opt])}</b>\n\n"
          f"📋 <b>التقرير كامل:</b>\n{report_text(g)}")
-
-    if f["queue"]:
-        prompt_forensic(chat_id)
-    else:
-        begin_discussion(chat_id)
+    begin_discussion(chat_id)
 
 
 def forensic_timeout(chat_id):
@@ -572,16 +531,15 @@ def begin_discussion(chat_id, seconds=None):
 
     if last_round:
         after = "بعدها <b>الاتهام النهائي</b>!"
-    elif g["round"] >= FIRST_VOTE_ROUND:
-        after = "بعدها تصوتون: نتهم الحين ولا نكمل؟"
     else:
         after = "بعدها ننتقل للجولة التالية."
     text = f"💬 عندكم <b>{minutes(seconds)}</b> للنقاش. {after}"
 
     # زر الاتهام المبكر: مرة وحدة كل جولة (عشان محد يزعج بالتصويت)
     markup = None
-    if not last_round and g["round"] >= FIRST_VOTE_ROUND and g["early_round"] != g["round"]:
-        text += "\n\nلو عرفتوا من بدري، اضغطوا الزر ونصوّت على الاتهام الحين 👇"
+    if not last_round and g["accusations_left"] > 0 and g["early_round"] != g["round"]:
+        text += (f"\n\n🛑 باقي لكم <b>{g['accusations_left']}</b> فرصة اتهام مبكر. "
+                 "لو عرفتوا القاتل، اضغطوا الزر متى ما بغيتوا ونصوّت 👇")
         markup = keyboard([("🛑 عرفنا! نبي نتهم", cb("ea", chat_id, pid))], row_width=1)
     if resumed:
         text = "🔄 نكمل النقاش. " + text
@@ -597,27 +555,22 @@ def on_early_accuse(call, chat_id, g, args):
     clear_buttons(chat_id, g.get("discussion_msg"))
     g["early_round"] = g["round"]
     send(chat_id, f"🛑 <b>{name_of(g, uid)}</b> يطلب اتهام مبكر!")
-    start_pre_vote(chat_id, early=True)
+    start_pre_vote(chat_id)
 
 
 def end_discussion(chat_id):
     g = games[chat_id]
     clear_buttons(chat_id, g.get("discussion_msg"))
     send(chat_id, "⏳ انتهى وقت النقاش.")
-    if g["round"] >= TOTAL_ROUNDS:
-        start_round(chat_id, g["round"] + 1)   # الاتهام النهائي
-    elif g["round"] >= FIRST_VOTE_ROUND:
-        start_pre_vote(chat_id)
-    else:
-        start_round(chat_id, g["round"] + 1)
+    start_round(chat_id, g["round"] + 1)   # بعد الجولة الأخيرة يبدأ الاتهام النهائي
 
 
 # ==========================================
 # 5. تصويت "نتهم ولا نكمل؟"
 # ==========================================
-def start_pre_vote(chat_id, early=False):
+def start_pre_vote(chat_id):
     g = games[chat_id]
-    remaining = max(0, int(g["discussion_ends"] - time.time())) if early else 0
+    remaining = max(0, int(g["discussion_ends"] - time.time()))
     pid = new_phase(g, "pre_vote")
     g["pre_vote"] = {"votes": {}, "msg_id": None, "remaining": remaining}
     markup = keyboard([("نعم 🛑 نتهم", cb("pv", chat_id, pid, "y")),
@@ -625,7 +578,7 @@ def start_pre_vote(chat_id, early=False):
     g["pre_vote"]["msg_id"] = msg_id_of(send(
         chat_id,
         "🕵️ <b>توجهون اتهام رسمي الحين؟</b>\n"
-        f"باقي لكم <b>{g['accusations_left']}</b> فرصة اتهام. القرار للأغلبية ({minutes(PRE_VOTE_SECONDS)}).",
+        f"لو غلطتوا تروح فرصة الاتهام المبكر وتكملون للجولة الأخيرة. القرار للأغلبية ({minutes(PRE_VOTE_SECONDS)}).",
         markup))
     schedule(chat_id, PRE_VOTE_SECONDS, close_pre_vote)
 
@@ -765,7 +718,8 @@ def cancel_accusation(chat_id, reason):
 def evaluate_accusation(chat_id, evidence):
     g = games[chat_id]
     acc = g["accusation"]
-    g["accusations_left"] -= 1
+    if not acc["final"]:
+        g["accusations_left"] -= 1
     send(chat_id,
          "🔍 <b>الاتهام الرسمي:</b>\n"
          f"المتهم: {name_of(g, acc['suspect'])}\n"
@@ -776,10 +730,10 @@ def evaluate_accusation(chat_id, evidence):
                and evidence == g["evidence"])
     if correct:
         return start_witness_phase(chat_id)
-    if acc["final"] or g["accusations_left"] <= 0:
-        return end_game(chat_id, killers_win=True, reason="الاتهام خاطئ وخلصت فرصكم!")
-    send(chat_id, f"❌ <b>الاتهام خاطئ!</b> فيه شي غلط على الأقل.\n"
-                  f"🛡️ باقي لكم <b>{g['accusations_left']}</b> فرصة. نكمل للجولة التالية...")
+    if acc["final"]:
+        return end_game(chat_id, killers_win=True, reason="الاتهام النهائي خاطئ!")
+    send(chat_id, "❌ <b>الاتهام خاطئ!</b> فيه شي غلط على الأقل.\n"
+                  "راحت فرصة الاتهام المبكر، نكمل الجولات لين الاتهام النهائي...")
     start_round(chat_id, g["round"] + 1)
 
 
@@ -852,7 +806,7 @@ def end_game(chat_id, killers_win, reason):
 # ==========================================
 CALLBACKS = {
     "kw": on_killer_weapon, "ke": on_killer_evidence,
-    "ft": on_forensic_tile, "fo": on_forensic_option,
+    "fo": on_forensic_option,
     "pv": on_pre_vote, "ea": on_early_accuse, "v": on_vote, "w": on_witness_guess,
 }
 
