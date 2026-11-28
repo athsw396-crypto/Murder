@@ -856,7 +856,20 @@ def home():
     return "بوت الجريمة شغال ✅"
 
 
+BOT_COMMANDS = [
+    ("new_game", "فتح تسجيل لعبة جديدة"),
+    ("start_game", "بدء اللعبة بعد التسجيل"),
+    ("stop_game", "إلغاء اللعبة الحالية"),
+    ("rules", "شرح طريقة اللعب"),
+]
+
+
 if __name__ == "__main__":
+    # يضيف الأوامر لقائمة "/" في تليجرام تلقائياً (بدون BotFather)
+    try:
+        bot.set_my_commands([telebot.types.BotCommand(c, d) for c, d in BOT_COMMANDS])
+    except Exception:
+        pass
     bot.remove_webhook()
     bot.set_webhook(url=WEBHOOK_URL + TOKEN)
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8080)))
