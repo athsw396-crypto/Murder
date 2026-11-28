@@ -151,7 +151,7 @@ def keyboard(buttons, row_width=2):
 def new_game_state():
     return {
         "phase": "registration", "phase_id": next(_phase_ids),
-        "players": {}, "reg_msg_id": None,
+        "players": {}, "reg_msg_id": None, "cards_msg_id": None,
         "forensic_id": None, "killer_id": None, "partner_id": None, "witness_id": None,
         "weapon": None, "evidence": None, "killer_msg_id": None,
         "round": 0, "hints": [], "forensic": None,
@@ -203,11 +203,14 @@ def minutes(seconds):
 
 def reset_game(chat_id):
     g = games.pop(chat_id, None)
-    if g and g.get("reg_msg_id"):
-        try:
-            bot.unpin_chat_message(chat_id, g["reg_msg_id"])
-        except Exception:
-            pass
+    if not g:
+        return
+    for key in ("reg_msg_id", "cards_msg_id"):
+        if g.get(key):
+            try:
+                bot.unpin_chat_message(chat_id, g[key])
+            except Exception:
+                pass
 
 
 def crime_summary(g):
@@ -408,7 +411,26 @@ def cmd_start_game(message):
          f"👥 بينكم قاتل{extras}.\n"
          f"🛑 عندكم {EARLY_ACCUSATIONS} فرصة اتهام مبكر، والاتهام النهائي في آخر جولة.\n\n"
          "القاتل يختار سلاحه ودليله بالخاص الحين...")
+    post_all_cards(chat_id)
     start_killer_pick(chat_id)
+
+
+def post_all_cards(chat_id):
+    """ينشر بطاقات كل اللاعبين في القروب ويثبتها، عشان محد يقدر يكذب في بطاقاته."""
+    g = games[chat_id]
+    lines = ["🃏 <b>بطاقات اللاعبين</b> (ارجعوا لها وقت النقاش)\n"]
+    for uid, p in g["players"].items():
+        if uid == g["forensic_id"]:
+            continue
+        lines.append(f"👤 <b>{esc(p['name'])}</b>\n"
+                     f"🔪 {esc('، '.join(WEAPONS[i] for i in p['weapons']))}\n"
+                     f"🩸 {esc('، '.join(EVIDENCE[i] for i in p['evidence']))}\n")
+    g["cards_msg_id"] = msg_id_of(send(chat_id, "\n".join(lines)))
+    if g["cards_msg_id"]:
+        try:
+            bot.pin_chat_message(chat_id, g["cards_msg_id"], disable_notification=True)
+        except Exception:
+            pass
 
 
 # ==========================================
