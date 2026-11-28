@@ -3,6 +3,7 @@ import itertools
 import os
 import random
 import threading
+import time
 from collections import Counter
 from functools import wraps
 
@@ -23,12 +24,13 @@ MAX_PLAYERS = 10
 EXTRA_ROLES_FROM = 6       # من 6 لاعبين وفوق: يدخل الشريك وشاهد العيان
 CARDS_PER_PLAYER = 4
 TOTAL_ROUNDS = 5           # بعد آخر جولة يجي الاتهام النهائي الإجباري
-FIRST_VOTE_ROUND = 3       # من هالجولة يبدأ سؤال "نتهم ولا نكمل؟"
+FIRST_VOTE_ROUND = 1       # من هالجولة يبدأ سؤال "نتهم ولا نكمل؟"
 ACCUSATIONS_ALLOWED = 2    # عدد فرص الاتهام للمحققين في اللعبة كلها
 
 KILLER_SECONDS = 180       # وقت القاتل يختار السلاح والدليل
 FORENSIC_SECONDS = 180     # وقت الطبيب الشرعي يكتب تقرير الجولة
 DISCUSSION_SECONDS = 300   # وقت النقاش بعد كل تقرير
+FINAL_DISCUSSION_SECONDS = 420  # نقاش الجولة الأخيرة قبل الاتهام النهائي
 PRE_VOTE_SECONDS = 60      # تصويت "نتهم ولا نكمل؟"
 VOTE_SECONDS = 90          # كل مرحلة من مراحل الاتهام
 RUNOFF_SECONDS = 60        # إعادة التصويت عند التعادل
@@ -160,6 +162,7 @@ def new_game_state():
         "round": 0, "hints": [], "used_tiles": set(), "forensic": None,
         "accusations_left": ACCUSATIONS_ALLOWED,
         "pre_vote": None, "accusation": None, "vote": None, "witness_msgs": [],
+        "discussion_ends": 0, "early_round": 0,
     }
 
 
@@ -195,7 +198,12 @@ def voters(g):
 
 
 def minutes(seconds):
-    return f"{seconds // 60} دقائق" if seconds >= 120 else f"{seconds} ثانية"
+    m, sec = divmod(int(seconds), 60)
+    if m == 0:
+        return f"{sec} ثانية"
+    words = {1: "دقيقة", 2: "دقيقتين"}
+    text = words.get(m, f"{m} دقائق" if m <= 10 else f"{m} دقيقة")
+    return text + (f" و{sec} ثانية" if sec else "")
 
 
 def reset_game(chat_id):
@@ -553,21 +561,48 @@ def forensic_timeout(chat_id):
     begin_discussion(chat_id)
 
 
-def begin_discussion(chat_id):
+def begin_discussion(chat_id, seconds=None):
     g = games[chat_id]
-    new_phase(g, "discussion")
-    if g["round"] == TOTAL_ROUNDS:
+    pid = new_phase(g, "discussion")
+    resumed = seconds is not None
+    last_round = g["round"] >= TOTAL_ROUNDS
+    if seconds is None:
+        seconds = FINAL_DISCUSSION_SECONDS if last_round else DISCUSSION_SECONDS
+    g["discussion_ends"] = time.time() + seconds
+
+    if last_round:
         after = "بعدها <b>الاتهام النهائي</b>!"
     elif g["round"] >= FIRST_VOTE_ROUND:
         after = "بعدها تصوتون: نتهم الحين ولا نكمل؟"
     else:
         after = "بعدها ننتقل للجولة التالية."
-    send(chat_id, f"💬 عندكم <b>{minutes(DISCUSSION_SECONDS)}</b> للنقاش. {after}")
-    schedule(chat_id, DISCUSSION_SECONDS, end_discussion)
+    text = f"💬 عندكم <b>{minutes(seconds)}</b> للنقاش. {after}"
+
+    # زر الاتهام المبكر: مرة وحدة كل جولة (عشان محد يزعج بالتصويت)
+    markup = None
+    if not last_round and g["round"] >= FIRST_VOTE_ROUND and g["early_round"] != g["round"]:
+        text += "\n\nلو عرفتوا من بدري، اضغطوا الزر ونصوّت على الاتهام الحين 👇"
+        markup = keyboard([("🛑 عرفنا! نبي نتهم", cb("ea", chat_id, pid))], row_width=1)
+    if resumed:
+        text = "🔄 نكمل النقاش. " + text
+    g["discussion_msg"] = msg_id_of(send(chat_id, text, markup))
+    schedule(chat_id, seconds, end_discussion)
+
+
+def on_early_accuse(call, chat_id, g, args):
+    uid = call.from_user.id
+    if uid not in voters(g):
+        return answer(call, "للاعبين فقط (الطبيب الشرعي ما يصوت)!", True)
+    answer(call)
+    clear_buttons(chat_id, g.get("discussion_msg"))
+    g["early_round"] = g["round"]
+    send(chat_id, f"🛑 <b>{name_of(g, uid)}</b> يطلب اتهام مبكر!")
+    start_pre_vote(chat_id, early=True)
 
 
 def end_discussion(chat_id):
     g = games[chat_id]
+    clear_buttons(chat_id, g.get("discussion_msg"))
     send(chat_id, "⏳ انتهى وقت النقاش.")
     if g["round"] >= TOTAL_ROUNDS:
         start_round(chat_id, g["round"] + 1)   # الاتهام النهائي
@@ -580,10 +615,11 @@ def end_discussion(chat_id):
 # ==========================================
 # 5. تصويت "نتهم ولا نكمل؟"
 # ==========================================
-def start_pre_vote(chat_id):
+def start_pre_vote(chat_id, early=False):
     g = games[chat_id]
+    remaining = max(0, int(g["discussion_ends"] - time.time())) if early else 0
     pid = new_phase(g, "pre_vote")
-    g["pre_vote"] = {"votes": {}, "msg_id": None}
+    g["pre_vote"] = {"votes": {}, "msg_id": None, "remaining": remaining}
     markup = keyboard([("نعم 🛑 نتهم", cb("pv", chat_id, pid, "y")),
                        ("لا ⏩ نكمل", cb("pv", chat_id, pid, "n"))])
     g["pre_vote"]["msg_id"] = msg_id_of(send(
@@ -615,6 +651,9 @@ def close_pre_vote(chat_id):
     send(chat_id, f"📊 <b>النتيجة:</b> نعم {yes} | لا {no}")
     if yes > no:
         start_accusation(chat_id, final=False)
+    elif g["pre_vote"]["remaining"] >= 30:
+        send(chat_id, "⏩ ما فيه أغلبية للاتهام.")
+        begin_discussion(chat_id, g["pre_vote"]["remaining"])
     else:
         send(chat_id, "⏩ ما فيه أغلبية للاتهام، نكمل للجولة التالية...")
         start_round(chat_id, g["round"] + 1)
@@ -814,7 +853,7 @@ def end_game(chat_id, killers_win, reason):
 CALLBACKS = {
     "kw": on_killer_weapon, "ke": on_killer_evidence,
     "ft": on_forensic_tile, "fo": on_forensic_option,
-    "pv": on_pre_vote, "v": on_vote, "w": on_witness_guess,
+    "pv": on_pre_vote, "ea": on_early_accuse, "v": on_vote, "w": on_witness_guess,
 }
 
 
