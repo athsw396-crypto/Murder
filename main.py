@@ -208,6 +208,23 @@ def locked(fn):
     return wrapper
 
 
+_my_username = None
+
+
+def for_me(message):
+    """يتجاهل الأمر لو كان موجّه لبوت ثاني، مثل /stop_game@MafiaBot."""
+    global _my_username
+    first = (message.text or "").split()[0] if message.text else ""
+    if "@" not in first:
+        return True
+    if _my_username is None:
+        try:
+            _my_username = bot.get_me().username or ""
+        except Exception:
+            return True
+    return first.split("@", 1)[1].lower() == _my_username.lower()
+
+
 def esc(text):
     return html.escape(str(text), quote=False)
 
@@ -351,7 +368,7 @@ def registration_markup():
     return keyboard([("دخول للعبة 🟢", "join"), ("خروج 🔴", "leave")])
 
 
-@bot.message_handler(commands=["rules", "help"])
+@bot.message_handler(commands=["rules"], func=lambda m: for_me(m))
 def cmd_rules(message):
     order = "\n".join(f"{i}. {t[0]} {t[3]}" for i, t in enumerate(TILES[:TOTAL_ROUNDS], 1))
     send(message.chat.id,
@@ -379,7 +396,7 @@ def cmd_rules(message):
          "😈 لو انكشف القاتل، يقدر يربح إذا عرف مين شاهد العيان!")
 
 
-@bot.message_handler(commands=["new_game"])
+@bot.message_handler(commands=["new_game"], func=lambda m: for_me(m))
 @locked
 def cmd_new_game(message):
     chat_id = message.chat.id
@@ -396,7 +413,7 @@ def cmd_new_game(message):
         pass
 
 
-@bot.message_handler(commands=["stop_game", "stop"])
+@bot.message_handler(commands=["stop_game"], func=lambda m: for_me(m))
 @locked
 def cmd_stop_game(message):
     if message.chat.id not in games:
@@ -467,7 +484,7 @@ def role_message(g, uid):
     return text
 
 
-@bot.message_handler(commands=["start_game"])
+@bot.message_handler(commands=["start_game"], func=lambda m: for_me(m))
 @locked
 def cmd_start_game(message):
     chat_id = message.chat.id
