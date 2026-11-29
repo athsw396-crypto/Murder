@@ -640,7 +640,8 @@ def matching_options(g, tile):
 
 
 def option_prompt(tile):
-    return (f"🩺 <b>{esc(TILES[tile][0])}</b> (يلمّح لـ {TILES[tile][3]}): اختر خيار.\n"
+    about = {"🔪": "يلمّح للسلاح 🔪", "🩸": "يلمّح للدليل 🩸", "🔪🩸": "يلمّح للسلاح أو الدليل 🔪🩸"}[TILES[tile][3]]
+    return (f"🩺 <b>{esc(TILES[tile][0])}</b> ({about}): اختر خيار.\n"
             "✅ = يناسب الجريمة. تقدر تختار أي خيار، بس اللي عليه ✅ هو اللي يوصل المحققين للحل.")
 
 
