@@ -353,7 +353,7 @@ def registration_markup():
 
 @bot.message_handler(commands=["rules", "help"])
 def cmd_rules(message):
-    order = "، ".join(f"{t[3]} {t[0]}" for t in TILES[:TOTAL_ROUNDS])
+    order = "\n".join(f"{i}. {t[0]} {t[3]}" for i, t in enumerate(TILES[:TOTAL_ROUNDS], 1))
     send(message.chat.id,
          "📖 <b>طريقة اللعب</b>\n\n"
          "<b>الأدوار:</b>\n"
